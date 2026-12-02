@@ -24,12 +24,11 @@ it, so there is one set of rules. Edit them here.
 Search for an existing implementation first: `ci/`, `browser/scripts/` and
 `browser/additions/`, and for launcher code the drivers in
 [CamouBrowser/camoucore](https://github.com/CamouBrowser/camoucore). Launcher changes
-(Python and TypeScript, fingerprints, the CLI, the MCP server) are made there,
+(Python and TypeScript, the CLI, the MCP server) are made there,
 never here: this repository holds the browser patches, the build and the
 release wrapper. If something close
 exists, extend it rather than forking it. Duplicated logic is a serious defect
-here, because the copies drift and a fingerprint built from two drifting copies
-is detectable.
+here. Duplicated implementations can drift over time.
 
 ## Professionalism
 
@@ -40,8 +39,7 @@ is in it, and they will not ask what a file was for.
   logs, debug logging, commented-out code, dead code, placeholder text, stub
   docs, or `TODO`s left as notes to self.
 - **Nothing private reaches this repo.** That includes proprietary results,
-  private repo names, and per-vector stealth detail. `ci/run_sundial.py` reports
-  a grade and a count; the vectors never leave that module.
+  private repo names and detailed results from private checks.
 - Write commits and PR titles for a stranger reading them in a year.
 - **Documentation is never stale.** Update the README, `docs/` and the package
   READMEs in the same pull request as the code that changed them, never
@@ -54,11 +52,8 @@ is in it, and they will not ask what a file was for.
 - **No band-aids.** Fix the main flow. A hard-coded value or a special case at
   the call site is a bug relocated, not fixed.
 - **Fallbacks are a last resort.** They turn a loud failure into a silent wrong
-  answer, and in an anti-detect browser a silent wrong answer is a fingerprint.
+  answer and makes troubleshooting harder.
   Fail loudly instead.
-- **Check real data before inventing a value.** Every spoofed value must be
-  something a real device reports. Take it from the recorded distributions
-  (fpgen, the driver's data files in camoucore), not from memory.
 - **Read the provider's docs** before writing against a third-party API or a
   Firefox internal. Never infer an endpoint, pref or field from memory.
 - **Comments say why, in a sentence or two.** Simple code needs none. A longer
@@ -124,11 +119,9 @@ is in it, and they will not ask what a file was for.
 
 ## What this is
 
-Camoufox is an anti-detect Firefox for web scraping and automation. This repo
-is **not the Firefox source**. It is a build system that fetches upstream
-Firefox, applies `browser/patches/` and copies in `browser/additions/`, and
-produces the browser. Fingerprint spoofing happens in C++ and in Juggler, not in
-injected JavaScript, so a page cannot see it.
+Greyveil is grey0758’s personal browser project based on Camoufox for work on login-session privacy.
+The build system fetches upstream Firefox, applies `browser/patches/` and
+copies in `browser/additions/` to produce the browser.
 
 `browser/upstream.sh` pins `version` and `release`. `browser/Makefile` sources
 and exports it, so every script sees them. Run `make` from `browser/`. The
@@ -140,7 +133,7 @@ persist a change there as a patch, never as an edit to that tree.
 | `browser/` | The browser build: `Makefile`, `upstream.sh`, `multibuild.py`, `Dockerfile`, and the directories below. |
 | `browser/patches/` | Diffs applied to Firefox: one per behaviour at the top level, plus `playwright/`, `librewolf/` and `ghostery/`. Browser behaviour changes here. |
 | `browser/additions/camoucfg/` | The C++ config layer. `MaskConfig.hpp` reads `CAMOU_CONFIG`, which the patches consult. |
-| `browser/additions/juggler/` | Camoufox's Juggler, Playwright's Firefox protocol. The page agent runs in an isolated world. `input/` holds `MouseDispatch.js` (every synthesized mouse event) and `HumanDelay.js`; the browser adds no humanization of its own ([`docs/humanize.md`](docs/humanize.md)). |
+| `browser/additions/juggler/` | Camoufox's Juggler, Playwright's Firefox protocol. The page agent runs in an isolated world. `input/` holds `MouseDispatch.js` (every synthesized mouse event) and `HumanDelay.js`. |
 | `browser/settings/` | `camoufox.cfg` (prefs), `properties.json` (every config key and its type; a key the browser stops reading is marked `removed`, never deleted). |
 | `browser/scripts/` | `patch.py` applies patches and writes the mozconfig; `copy-additions.sh`, `package.py`, `install-deps.sh`, font tooling. |
 | `browser/assets/` | Mozconfigs, README images. |
@@ -211,7 +204,7 @@ change while you work:
 
 | You changed | Run |
 |---|---|
-| Patches, C++, Juggler | `python3 -m ci.run_build_tester --binary <camoufox-bin>` (the anti-detect suite) and `python3 -m ci.run_patch_guards --binary <camoufox-bin>` (one guard per shipped behaviour, in three groups: `--group spoofing|automation|parity`) |
+| Patches, C++, Juggler | `python3 -m ci.run_build_tester --binary <camoufox-bin>` and `python3 -m ci.run_patch_guards --binary <camoufox-bin>` |
 | Automation behaviour | `make -C browser tests`, the upstream Playwright suite with `ci/skiplist.yml` applied |
 | `ci/` itself | `python3 -m pytest ci/tests -q` |
 
@@ -220,8 +213,6 @@ change while you work:
   in `ci/skiplist.yml`, with its reason.
 - **Tests against an unpackaged build** need `make -C browser stage-fonts` first.
   Without it the browser has no content fonts.
-- **The stealth grade** (`ci/run_sundial.py`) reports a letter and a count, never
-  the individual vectors.
 
 ---
 
@@ -249,14 +240,12 @@ this section in step with the launcher options.
 | `camoufox.launch_options(**opts)` | `launchOptions(opts)` | kwargs for `firefox.launch()` (TS: camelCase keys) |
 | `camoufox.server.launch_server(**opts)` | `launchServer(opts)` | Python blocks and prints the ws endpoint; TS returns a `BrowserServer` |
 | `camoufox.DefaultAddons.UBO` | `"UBO"` | default addon id for `exclude_addons` |
-| `camoufox.fingerprints.Screen(max_width=, max_height=, min_width=, min_height=)` | `Screen({ maxWidth, ... })` or a plain object | bound for `screen` |
 
 ## Pitfalls
 
 - **Do not set identity values by hand.** Do not pass Playwright's `user_agent`, or `navigator.*`, `headers.User-Agent`, `screen.*`, `window.*`, `timezone` or `geolocation:*` in `config`. The identity is drawn as a whole; overriding one value leaves the rest describing a different machine. Use `os`, `screen`, `window`, `locale` and `geoip` instead. Manual config keys print a `LeakWarning`. The coherence checks never replace a key the caller set: one that contradicts the rest of the identity (a Mac at colorDepth 24, a macOS devicePixelRatio of 1.5) is kept, with a second `LeakWarning` that `i_know_what_im_doing` does not silence. Drawn values are repaired; every macOS identity reports colorDepth 30.
 - **Use `geoip=True` with a proxy.** Without it the timezone and locale are the identity's, not the proxy's, and a warning is printed.
 - **`page.evaluate` is isolated.** It cannot read globals the page defined. Use `main_world_eval=True` and prefix the script with `mw:`. Without the option, a `mw:` evaluate fails with "Main world evaluation is disabled". `mw:` cannot return a handle (`evaluate_handle`).
-- **Leave the viewport alone.** When the window size is spoofed, new pages default to `no_viewport=True`; forcing a `viewport` asks the window to resize to something the identity does not claim.
 - **The OS counts clicks and repeats keys.** A press's `detail` follows the identity's OS, not `click_count`: presses count up only when quick and in place (`dblclick` is). A key held with `keyboard.down` repeats until `keyboard.up`, with that OS's delay and interval ([docs/input-dispatch.md](docs/input-dispatch.md#click-count)).
 - **`is_mobile` is ignored** (with a warning). Camoufox has desktop identities only.
 - **Persistent contexts** need `persistent_context=True` and `user_data_dir`, and cannot be served by `launch_server`.
@@ -270,5 +259,4 @@ this section in step with the launcher options.
 - **Version ceilings:** Playwright below 1.63; Node.js 22.15 or newer.
 - **Each package release is paired with one browser build.** `camoufox set` overrides it (with a warning at launch), the `browser` option overrides it for one launch, and `camoufox set --release` restores it.
 - **`browser` and `executable_path` are exclusive**: passing `browser` with `executable_path`, or while `CAMOUFOX_EXECUTABLE_PATH` is set, raises `ValueError`.
-- **Canvas is not noised on the host's OS**: the identity claims the host's GPU or software renderer (`llvmpipe` on Linux), and the canvas hash is stable per machine. An identity on another OS, or claiming a GPU that is not the host's (`webgl_config`, a preset's GPU, or a host GPU fpgen never recorded), gets `privacy.resistFingerprinting`'s random canvas readback (as in LibreWolf), with a `LeakWarning`; `canvas_noise=True`/`False` forces it. It is per browser: contexts of a browser without it claim the host's OS and GPU, and `NewContext` raises for another OS or GPU.
 - **A Windows launch on another host is Windows for every context.** The Windows CRT math, the Windows keyboard (GTK only: on a macOS host just the editor caret style), the behaviour prefs and the scrollbars (docs/HOST-PARITY.md) are prefs and launch config, so they belong to the browser, not the context. A `macos` or `linux` context on that browser has them too; a Windows context on a browser launched as macOS or Linux has the host's. `NewContext` does not refuse either, because a launch without `os` draws its OS, and the refusal would depend on that draw. To mix OSes, pass `os` at launch for the one whose behaviour matters, or use one browser per OS.

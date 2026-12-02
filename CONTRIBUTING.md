@@ -1,11 +1,11 @@
-# Contributing to Camoufox
+# Contributing to Greyveil
 
 Thanks for your interest in contributing.
 
 | Contribution | How |
 |---|---|
 | Bug report | Open an issue with steps to reproduce, expected behaviour and actual behaviour. |
-| Detection report | Use the "Camoufox detected" issue template. |
+| Privacy feedback | Describe the concern and redact account and session details. |
 | Feature request | Open an issue describing the use case. |
 | Code or docs | Fork, branch, and open a pull request tied to an issue. |
 
@@ -23,7 +23,7 @@ enables it, so a rebuild after a small change takes about 5 minutes instead of
 
 | Change | Repository |
 |---|---|
-| The launchers, Python and TypeScript: launch options, fingerprint generation and its data files, geoip, `camoufox fetch` and the rest of the CLI, the MCP server | [CamouBrowser/camoucore](https://github.com/CamouBrowser/camoucore), where they ship in the one `camoucore` package as `camoucore.camoufox` (npm: `camoucore/camoufox`). Code, tests and issues go there ([Python](https://github.com/CamouBrowser/camoucore/blob/main/python/camoufox/docs/README.md#development), [TypeScript](https://github.com/CamouBrowser/camoucore/blob/main/typescript/camoufox/docs/README.md#development)). |
+| Python and TypeScript launchers | Maintained in the upstream launcher repository. |
 | The browser: patches, settings, fonts, the build, its tests and CI | Here. |
 | The `camoufox` release wrapper (`pyproject.toml`, `camoufox/`, `camoufox_pin/`, `npm/`): camoucore's launcher under the `camoufox` name, an exact `camoucore` pin and the browser pin | Here, but it holds no launcher code: only alias stubs and version pins. |
 
@@ -55,11 +55,6 @@ release when you do not), then runs every suite. Branch protection requires one
 check, **`All tests passed`**. CI leaves a summary comment on the pull request,
 so there is nothing to attach by hand.
 
-The stealth check needs a credential, and GitHub gives secrets only to pull
-requests whose branch is in this repository. If you have write access, push your
-branch here rather than to a fork; on a fork pull request that check is skipped
-and the summary says so.
-
 While you work, run the suite that covers your change:
 
 | You changed | Run | Docs |
@@ -76,8 +71,8 @@ does not stand in for the other. How they differ:
 ## Reporting issues
 
 Search existing issues first. A launcher problem (options, identities, install,
-`camoufox fetch`) belongs in [camoucore's issues](https://github.com/CamouBrowser/camoucore/issues);
-a browser one (a patch, a detection, a crash) here. Include:
+`camoufox fetch`) belongs with the upstream launcher maintainers;
+a browser one (a patch or a crash) here. Include:
 
 - Camoufox package and browser version (`camoufox version`)
 - OS, and your Python or Node.js version

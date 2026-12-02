@@ -9,11 +9,10 @@ specific browser version, so there is one meaning of "the tests pass". Every job
 ```
 resolve ── static ─────────────── lint, tribal rules, skiplist, self-tests  (seconds)
              └─ build or fetch ─┬─ patch guards × 3 + skiplist audit
-                                ├─ build-tester ─────── 8 fingerprint profiles
+                                ├─ build-tester ─────── 8 browser profiles
                                 └─ once guards and build-tester pass:
                                      ├─ playwright × 6 shards   (upstream suite + our own)
                                      ├─ native ───────── leaks, contexts, crash recovery
-                                     ├─ sundial ──────── stealth grade
                                      └─ growth × 7 shards  memory growth, one test per runner
                              │
                           summary ──► one comment on the PR ──► gate: "All tests passed"
@@ -35,13 +34,12 @@ in full.
 | `static` | `ci.run_native --subset rules`, `pytest ci/tests`, `browser/scripts/check-input-dispatch.py` | Settled decisions still hold, the skiplist is valid, input goes through one chokepoint, the pipeline reports honestly |
 | `build` / `fetch-browser` | `ci.run_prepare`, `ci.run_build` | The browser under test: built and packaged from this branch by the command a release's build runs, or the published release built from the same sources |
 | `preflight` | `ci.run_prepare`, `ci.run_build --preflight` | Each target only a release builds (linux arm64, windows x86_64 and i686, macos x86_64 and arm64) configures, passes the export tiers, and compiles every source file a patch or an addition touches ([below](#what-a-release-builds)) |
-| `patch-guards` | `ci.run_patch_guards --group spoofing\|automation\|parity`, `ci.run_skiplist_audit` | One guard per shipped behaviour ([`browser/tests/playwright/`](../browser/tests/playwright/README.md)); every skiplist entry still fails |
-| `build-tester` | `ci.run_build_tester` | The raw binary against the anti-detect checks ([README](../browser/tests/build-tester/README.md)) |
+| `patch-guards` | `ci.run_patch_guards`, `ci.run_skiplist_audit` | One guard per shipped behaviour ([`browser/tests/playwright/`](../browser/tests/playwright/README.md)); every skiplist entry still fails |
+| `build-tester` | `ci.run_build_tester` | The raw browser build against integration checks ([README](../browser/tests/build-tester/README.md)) |
 | `playwright` | `ci.run_playwright --shard i/6` | Upstream playwright-python's suite, plus [`browser/tests/playwright/camoufox/`](../browser/tests/playwright/camoufox/README.md) |
 | `native` | `ci.run_native --subset browser` | Leaks, context isolation, crash recovery ([below](#camoufoxs-own-suite)) |
 | `growth` | `ci.run_native --subset growth --shard i/7` | Memory growth, one test per runner |
 | `carry-browser` | | A carried push to `main`: the pull request run's browser, cached for `main` when it was built |
-| `sundial` | `ci.run_sundial` | The stealth grade ([below](#stealth-grade)) |
 | `summary` | `ci.summarize` | Folds every result into one table and a pull request comment |
 | `gate` | | The required check, **`All tests passed`** |
 
@@ -52,7 +50,7 @@ TypeScript launchers, are developed in
 [CamouBrowser/camoucore](https://github.com/CamouBrowser/camoucore) and
 published there in the one `camoucore` package (PyPI and npm), as
 `camoucore.camoufox` (npm: `camoucore/camoufox`). Driver and launcher changes
-(Python and TypeScript, fingerprints, the CLI, the MCP server) go to camoucore:
+(Python and TypeScript, the CLI, the MCP server) go to camoucore:
 the static job's `python3 -m ci.check_no_driver` fails a pull request that adds
 `python/`, `typescript/`, a `camoufox/` module that is more than an alias stub,
 or Python or TypeScript outside `browser/`, `ci/` and `.github/`. It also fails
@@ -114,7 +112,7 @@ accepts from a launcher therefore lands in this order:
 3. Merge and release the driver in camoucore, raising its `INTERFACE`.
 4. Empty `ci/driver-ref` here, so CI follows the published driver again.
 
-A change that neither side reads (a patch fix, a new spoofed value inside an
+A change that neither side reads (a patch fix or a change inside an
 existing key) keeps the interface and needs no driver change.
 
 ## Which browser, which suite
@@ -215,42 +213,10 @@ authority on what fails; a local run is a hypothesis.
 | Area | What it checks |
 |---|---|
 | Leaks | Launching and killing browsers leaves no file descriptors, sockets, child processes or X11 lock files, and the cost does not grow with launch count |
-| Contexts versus browsers | Two contexts in one browser get different fingerprints; two pages in one context get the same one |
 | Crashes | Killing the browser, the X server, a content process or the driver mid-run leaves nothing behind, and the next launch works (`test_crash_recovery.py`) |
 | Memory growth | One mechanism (iframes, canvas readback, WebGL contexts, workers, script compilation, font measurement) driven N and 4N times grows by a bounded amount (`test_memory_growth.py`, the `growth` job) |
 | Settled decisions | Every mechanically checkable rule in [`ci/tribal-rules.yml`](tribal-rules.yml) (`test_tribal_rules.py`) |
 | GPU display | `headless="virtual-gpu"` renders on the card `CAMOUFOX_GPU` names, the identity claims that card, and the Xorg server exits with the browser (`test_gpu_display.py`). No runner has a GPU, so the `gpu` subset is run by hand and is not part of `all` |
-
-## Stealth grade
-
-`ci/run_sundial.py` reports **a letter grade and a count**, nothing else: no
-vector name, value or source, and no per-category breakdown. Everything that
-leaves `redact()` is checked against a whitelist (`_PUBLISHABLE`), so adding a
-field fails the run. The request asks for the score only (`?auto=1&score=1`),
-and a full report arriving anyway fails the run.
-
-```json
-{ "grade": "A", "checks_total": 412, "checks_passed": 403, "pass_rate": 0.978,
-  "out_of_scope_failed": 6, "cross_os_total": 24, "cross_os_passed": 5,
-  "os": "linux", "sundial_version": "0.3.1", "schema_version": 1 }
-```
-
-| Setting | Where |
-|---|---|
-| On/off switch, gated categories, `min_pass_rate` | [`ci/sundial.yml`](sundial.yml) |
-| Credential | `SUNDIAL_AUTOMATION_KEY` secret; `SUNDIAL_USERNAME` is optional |
-| Keep an encrypted full report for yourself | `SUNDIAL_REPORT_AGE_RECIPIENT` (an `age` public key) |
-
-Cross-OS checks read the host rather than the disguise, so they are counted
-separately and never scored. Without a credential (a fork pull request) the job
-is skipped and the summary says so.
-
-To see which category fails, run locally; `--explain` is refused under GitHub
-Actions:
-
-```bash
-python3 -m ci.run_sundial --explain --binary /path/to/camoufox-bin
-```
 
 ## Blocking a merge
 
@@ -262,13 +228,8 @@ Anything that is not `success` fails it, including `skipped`, except:
 |---|---|
 | `build`, `preflight` | The browser was fetched, not compiled |
 | `fetch-browser` | The browser was compiled, not fetched |
-| `sundial` | Disabled in `ci/sundial.yml`, or no credential |
 | `carry-browser` | The push to `main` was not carried |
 | every suite but `sundial` | The push to `main` was carried; `summary` requires their results from the pull request run |
-
-`sundial` may also record a `skip` result when the sundial service is
-unreachable. A rejected credential, a full report, or a score under the floor
-still fails.
 
 The settings are in [`ci/branch-protection.json`](branch-protection.json). To
 apply them (needs admin):
@@ -292,7 +253,7 @@ Each tier gates the next, so a lint failure never reaches the build:
 | 0 static | lint, self-tests, settled decisions | seconds |
 | 1 browser | build and five preflights (browser sources changed) or fetch (they did not) | minutes to hours |
 | 2a smoke | patch guards, skiplist audit, build-tester | about 15 min |
-| 2b full | Playwright × 6, native, growth × 7, stealth | about 40 min |
+| 2b full | Playwright × 6, native, growth × 7 | about 40 min |
 | 3 gate | the required check | seconds |
 
 | Mechanism | Effect |
@@ -378,7 +339,7 @@ Releases cut before manifests existed (up to `v156.0.1-beta.32`) pair by the tag
 | `python3 -m ci.run_prepare` | | `make setup-minimal`, `dir`, `mozbootstrap` |
 | `python3 -m ci.run_build` | | The browser build and package for linux x86_64; `--target`, `--arch` for another |
 | `python3 -m ci.run_build --target windows --arch x86_64 --preflight` | | Preflight one target |
-| `python3 -m ci.run_patch_guards --binary <bin>` | yes | Patch guards; `--group spoofing\|automation\|parity`, `--only <name>` |
+| `python3 -m ci.run_patch_guards --binary <bin>` | yes | Patch guards; `--only <name>` |
 | `python3 -m ci.run_patch_guards --binary <bin> --only stock-gpu-parity` | yes | WebGL and WebGPU against stock Firefox of the same version, downloaded into `.ci-work` ([upgrade step](../docs/patch-upgrading-guide.md#browser-owned-gpu-values)) |
 | `python3 -m ci.run_build_tester --binary <bin>` | yes | build-tester |
 | `python3 -m ci.run_skiplist_audit --binary <bin>` | yes | Every skiplist entry still fails |
@@ -387,7 +348,6 @@ Releases cut before manifests existed (up to `v156.0.1-beta.32`) pair by the tag
 | `python3 -m ci.run_native --subset browser --binary <bin>` | yes | Leaks, contexts, crashes |
 | `python3 -m ci.run_native --subset growth --binary <bin>` | yes | Memory growth; `--shard 3/7` for one test |
 | `CAMOUFOX_GPU=<pci> python3 -m ci.run_native --subset gpu --binary <bin>` | yes | `headless="virtual-gpu"` on a real GPU |
-| `python3 -m ci.run_sundial --binary <bin>` | yes | The stealth grade (needs the credential) |
 | `python3 -m ci.summarize --results-dir .ci-work/results` | | The summary table |
 | `GITHUB_EVENT_NAME=schedule python3 -m ci.release target` | | What the train would promote |
 | `python3 -m ci.release browser-plan` | | Whether a browser would be built or reused |

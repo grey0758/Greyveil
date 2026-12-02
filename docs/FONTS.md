@@ -65,7 +65,7 @@ faces), macOS `LM+LMW+M+MW` (779), Windows `LMW+LW+MW+W` (809). Storing a full
 copy per OS instead made 41% of the bundle byte-identical duplicates (2955 files
 / 3.96 GB became 1513 / 2.16 GB) while leaving every OS's set unchanged.
 
-Every package ships **all seven groups**, so the fingerprint is built from the
+Every package ships **all seven groups**, so font configuration uses the
 fonts actually available. What differs is how they are gated:
 
 - **Linux packages** keep the group subdirectories and `groups.json`.
@@ -177,69 +177,6 @@ Deliberate choices:
 - One name renders for every Linux identity but is not always reported
   (`Noto Sans Canadian Aboriginal Regular`) because a real Ubuntu does not report
   it. `verify-fonts.py` warns rather than fails.
-
-## The per-launch draw (`fingerprints._generate_random_font_subset`)
-
-Modelled on how real machines actually differ: one OS-version base, always whole,
-plus independent per-unit draws. Not a uniform percentage of a pool.
-
-1. **One base, drawn by weight, always complete.** A real machine has all of its
-   OS defaults, so a base is never sampled.
-
-   | OS | bases (weight / families) |
-   |----|---------------------------|
-   | Windows | `win11` 1.00 / 125 |
-   | macOS | `sonoma` 0.20 / 499 · `tahoe26` 0.65 / 364 · `macos27` 0.15 / 361 |
-   | Linux | `ubuntu2404` 0.45 / 257 · `ubuntu2604` 0.55 / 266 |
-
-   Windows 10 was dropped entirely. macOS 27 differs from 26.6.2 by only three
-   families and is identified by the *absence* of `Noto Sans Brahmi` /
-   `Noto Sans CanAborig`.
-
-2. **The essential floor** (`essential-fonts.json`: 125 / 368 / 272) — the
-   intersection of that OS's bases, so it holds whichever base was drawn.
-
-3. **Per-unit Bernoulli draws, per OS.** Each addition is one independent
-   decision at its own measured probability. `kind: bundle` is atomic — it
-   installs whole or not at all. `kind: alacarte` is piecemeal: on a hit, a
-   size is drawn from its `sizes` distribution and that many families are taken.
-   `requiresLocale` gates a unit on the identity's locale (e.g. `cjk-tc` on
-   `zh-TW`).
-
-   | unit | kind | Windows | macOS | Linux |
-   |------|------|--------:|------:|------:|
-   | `office` | bundle | 0.602 | — | — |
-   | `apple-optional` | bundle | — | 0.818 | — |
-   | `hololens` | bundle | 0.592 | — | — |
-   | `distro-i18n` | bundle | — | — | 0.372 |
-   | `libreoffice` | bundle | 0.066 | — | 0.112 |
-   | `pan-euro` | bundle | 0.028 | — | — |
-   | `cascadia` | bundle | 0.100 | 0.060 | 0.080 |
-   | `meslo` | bundle | 0.040 | 0.040 | 0.060 |
-   | `cjk-tc` | bundle (`zh-TW`) | 0.900 | — | — |
-   | `dev` | à la carte | 0.038 | 0.070 | 0.174 |
-   | `web` | à la carte | 0.088 | 0.270 | 0.195 |
-
-   `apple-optional` is one atomic unit rather than base because Apple ships those
-   57 faces as optional Font Book downloads, and the fpgen corpus puts all of
-   them on exactly 81.8% of Macs.
-
-4. **Marker fonts** appended if missing (`_ensure_marker_fonts`).
-
-Resulting list sizes over 20 draws: 125–281 of 335 (Windows), 369–526 of 567
-(macOS), 278–319 of 358 (Linux).
-
-For a **native** identity — the host's own OS — on macOS and Windows the draw
-claims the OS base only, because the real system fonts are the right ones there
-and `font-hijacker.patch` does not activate the bundle. On a Windows host the
-Win11 marker families are *subtracted* when the host cannot render them, rather
-than added when it can; claiming a marker the host lacks is the leak.
-
-The driver's `tests/test_font_distribution.py` covers this: base
-completeness and weights, per-unit probability, bundle atomicity, à-la-carte
-sizing, locale gating, determinism, renderable-only, and that the draw actually
-varies (distinct lists, no single list dominating). Tolerances are binomial, at
-5σ, so they fail on a real shift rather than on noise.
 
 ## fontconfig parity
 

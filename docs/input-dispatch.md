@@ -28,7 +28,7 @@ does not converge, for two reasons.
 **The trigger set is not enumerable.** Whether relative `y == 0` reaches the
 renderer is decided by `Math.round(boundingBox.top) < boundingBox.top` — a
 rounding accident in the fractional height of browser chrome, which varies with
-the *spoofed OS*: windows `51.4` → `51` deadlocks, macos `53.1` → `53`
+the *configured OS*: windows `51.4` → `51` deadlocks, macos `53.1` → `53`
 deadlocks, linux `56.5` → `57` is fine. No review catches that, and no
 hand-written list of coordinates contains it.
 
@@ -92,11 +92,11 @@ and `FrameTree.js` (the ack *producer*).
 
 **Boundary coverage.**
 `browser/tests/playwright/patches/mouse-boundary-sweep.py` sweeps the whole
-viewport ring across every spoofed OS, asserting each
+viewport ring across every configured OS, asserting each
 point is acked *and observed by the page*. Hand-picked coordinate lists are what
 let each of the four bugs through: the far-edge test probed only the far edges,
 and the in-browser trajectory test (both removed with the trajectory) pinned
-`os="linux"` — the one fingerprint immune to `#751`.
+`os="linux"`.
 `browser/tests/playwright/patches/input-ack-backstop.py` covers the bounded waits
 themselves: a late renderer ack, and a drag whose page answers late.
 
@@ -326,7 +326,7 @@ it by about 40 ms, as Shift does a key, and V is held 116.25 ms (SD 23.88;
 Dhakal et al., "Observations on Typing from 136 Million Keystrokes", CHI 2018).
 Each of these delays is a normal draw from `input/HumanDelay.js`
 (`normalDelay(mean, sd, min, max)`) with the figures its caller cites. They are the paste's own events, one command's
-worth; the browser never paces one command against another (docs/humanize.md).
+worth; the browser never paces one command against another.
 
 A page that cancels the paste, or the shortcut's `keydown`, and leaves the field
 as it was gets the text typed instead, as a person types what they cannot paste:

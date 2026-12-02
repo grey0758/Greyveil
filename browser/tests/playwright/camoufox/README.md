@@ -13,7 +13,7 @@ here is frozen, so nothing here goes stale the way a vendored suite does.
 
 Write a test here when, and only when, one of these is true:
 
-- **Camoufox has a behaviour upstream has no test for.** `test_route_request_fingerprint.py`
+- **Camoufox has a behaviour upstream has no test for.** A request-routing regression test
   is the example: enabling request interception must not change what a request
   looks like on the wire (daijro/camoufox#428, #271). Stock Playwright does not
   care, so upstream has nothing to say about it.

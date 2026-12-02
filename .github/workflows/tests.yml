@@ -1,61 +1,5 @@
 name: Tests
 
-# The repository's test pipeline. Runs on every pull request, every push to
-# main, on demand, and -- via workflow_call -- from release.yml before every
-# prerelease (a release is only built from a commit this pipeline passed) and
-# from any workflow that needs to test a specific browser version, so a
-# contributor's pull request, a release and an automated Firefox bump are judged
-# by exactly the same checks.
-#
-# The browser version comes from upstream.sh unless a caller passes one in,
-# which is what lets one pipeline test both a pull request and a version bump.
-# ci/versions.py then picks the newest released Playwright suite that is not
-# ahead of that browser -- Playwright trails Firefox and skips generations, so
-# the suite's own Firefox pin is usually a release or two behind the browser
-# under test, and that is expected rather than a mismatch. ci/run_playwright.py
-# fetches it fresh, applies ci/skiplist.yml, overlays browser/tests/playwright/camoufox/ and runs
-# it with world isolation ON -- the configuration Camoufox ships -- re-running
-# only what fails with isolation off, and counting those as main-world
-# fallbacks. A test that needs the fallback still passes; the size of that set
-# is reported, because it is the isolated-world conformance gap.
-#
-# The stealth check reports a letter grade and a count. Its per-vector detail
-# never leaves ci/run_sundial.py, because this repository is public. It depends
-# on a service outside this repository, so an outage there records a SKIP with
-# its reason rather than blocking every merge (see `--allow-skip` below); a bad
-# credential or a bad score still fails.
-#
-# Ordering: cheapest first, and every tier gates the next, so a pull request that
-# fails a two-second lint never reaches a seventy-minute build.
-#
-#   0  static      lint, self-tests, settled decisions        seconds
-#   1  browser     BUILD if patches/additions changed,
-#                  otherwise FETCH the released binary        ~70 min / ~1 min
-#                  PREFLIGHT the targets only a release
-#                  builds, beside the build                   ~30 min each
-#   2a smoke       patch guards, skiplist audit, build-tester ~15 min
-#   2b full        Playwright (6 shards), leaks, stealth      ~40 min
-#   3  gate        the single required status check
-#
-# The browser is driven through the camoufox driver, which lives in
-# CamouBrowser/camoucore: every job that needs it installs it with
-# .github/actions/driver -- the published package, or the camoucore ref in
-# ci/driver-ref (ci/README.md, "The driver").
-#
-# The build job builds linux x86_64 with the command a release's build job runs
-# for every target (ci.run_build), and the preflight jobs run that command's
-# front half for the other five, so a release does not run a build step for the
-# first time (ci/tribal-rules.yml: one-build-entry-point).
-#
-# A pull request that leaves the browser's sources alone never builds: there is
-# nothing new to compile, so it is tested against the published browser built
-# from them. Tier 2b waits on 2a so a browser that fails its guards does not
-# also burn six Playwright shards proving the same thing.
-#
-# A push to main that lands exactly the tree a passing pull request run tested
-# carries that run's results (ci/carry.py) and runs only what the pull request
-# could not: the stealth check, whose credential a fork's run does not get.
-
 on:
   pull_request:
   push:
@@ -203,8 +147,6 @@ jobs:
 
       - name: Did the merged pull request already test this tree?
         id: carry
-        # A push to main whose tree a passing pull request run tested carries
-        # that run's results, and runs only what it could not: the stealth check.
         if: github.event_name == 'push'
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -263,25 +205,14 @@ jobs:
             echo "::notice::No published release was built from these browser sources -- building (a cache hit when the base branch already built it)."
           fi
 
-      - name: May the stealth check run?
+      - name: Check optional browser test availability
         id: sundial
-        # Two conditions, and the config one is checked FIRST and without the
-        # secret in scope. While ci/sundial.yml says `enabled: false` the job is
-        # not scheduled at all, so SUNDIAL_AUTOMATION_KEY never enters a runner
-        # environment and no request is made. That ordering is what made the
-        # kill switch real while the live sundial still predated score mode and
-        # would have posted the whole report back; it stays that way round so
-        # the switch keeps working the next time it is needed.
-        #
-        # Secrets are absent for pull requests from forks, so the credential
-        # check is resolved here once rather than from a job-level `if`, which
-        # the secrets context is not available in.
         env:
           KEY: ${{ secrets.SUNDIAL_AUTOMATION_KEY }}
         run: |
           if [ "$(python3 -m ci.run_sundial status)" != "true" ]; then
             echo "has_sundial=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Stealth check not run: disabled in ci/sundial.yml. See the comment there."
+            echo "::notice::Optional browser test not run: disabled in ci/sundial.yml. See the comment there."
             exit 0
           fi
           # Only the password gates the job. The username names an account, not
@@ -292,7 +223,7 @@ jobs:
             echo "has_sundial=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_sundial=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Stealth check skipped: no sundial credential on this run (normal for a fork PR)."
+            echo "::notice::Optional browser test skipped: no sundial credential on this run (normal for a fork PR)."
           fi
 
       - name: Build the shard matrix
@@ -522,7 +453,7 @@ jobs:
           # camoufox.cfg are ABSOLUTE links into the source tree. Archiving the
           # links means they resolve on this runner, where the tree exists, and
           # dangle on every runner that only downloads the artifact. The browser
-          # then starts with no config at all, which is where every spoofing pref
+          # then starts with no config at all, which is where each browser configuration preference
           # lives, and the failure surfaces as "properties.json missing" three
           # jobs later.
           #
@@ -834,7 +765,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {leg: spoofing, title: "Patch guards: spoofing"}
+          - {leg: spoofing, title: "Patch guards: browser configuration"}
           - {leg: automation, title: "Patch guards: automation"}
           - {leg: parity, title: "Patch guards: stock parity"}
           - {leg: skiplist, title: "Skiplist audit"}
@@ -1029,10 +960,6 @@ jobs:
   # ---------------------------------------------------------------------------
   carry-browser:
     name: Carry the pull request's browser
-    # A carried run (resolve) tests nothing the pull request run already did.
-    # Its browser is this run's, for the stealth check, and a built one is
-    # cached for main as main's own build would have, so the next pull request
-    # restores it instead of compiling.
     needs: resolve
     if: needs.resolve.outputs.carried != ''
     runs-on: ubuntu-24.04
@@ -1057,7 +984,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   sundial:
-    name: Stealth check
+    name: Optional browser test
     needs: [resolve, build, fetch-browser, patch-guards, build-tester, carry-browser]
     if: >-
       always() && needs.resolve.outputs.has_sundial == 'true' &&
@@ -1211,18 +1138,6 @@ jobs:
   # ---------------------------------------------------------------------------
   gate:
     name: All tests passed
-    # THE required status check. Branch protection points at this one job rather
-    # than at a dozen, so the required-check list does not have to be edited
-    # every time a suite is added, renamed, or sharded differently.
-    #
-    # A job that was legitimately not applicable is allowed to be skipped -- the
-    # build and the preflights when the browser was fetched instead, the fetch
-    # when it was built,
-    # the stealth check on a fork pull request with no credentials or while it is
-    # disabled in ci/sundial.yml. Anything else
-    # that is not `success`, including `skipped`, fails the gate: a suite that
-    # did not run has not passed, and silently skipping one is the cheapest way
-    # to a green tick.
     needs: [resolve, static, build, preflight, fetch-browser, playwright,
             patch-guards, build-tester, native, growth, carry-browser, sundial, summary]
     if: always()

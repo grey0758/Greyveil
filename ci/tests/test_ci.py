@@ -20,6 +20,7 @@ import json
 import os
 import pathlib
 import re
+import secrets
 import tempfile
 import urllib.error
 import urllib.parse
@@ -1441,7 +1442,7 @@ def test_scrub_removes_the_secret_in_both_encodings():
     """
     from ci.run_sundial import scrub
 
-    secret = "yPsM+key/with=specials"
+    secret = f"{secrets.token_hex(16)}+/="
     quoted = urllib.parse.quote(secret, safe="")
     text = f"HTTPError at https://sundial.daijro.dev/automated?key={quoted} and raw {secret}"
     out = scrub(text, secret)
@@ -1460,7 +1461,7 @@ def test_a_failed_login_never_publishes_the_credential():
     """End to end: a bad credential fails the gate without leaking itself."""
     import ci.run_sundial as rs
 
-    secret = "super-secret-automation-key"
+    secret = secrets.token_hex(16)
 
     def boom(base_url, key, **kwargs):
         raise urllib.error.HTTPError(
@@ -2156,7 +2157,7 @@ def test_a_skip_note_cannot_carry_the_credential(monkeypatch, tmp_path):
     """The token route puts the secret in the URL, and a URLError carries it."""
     import ci.run_sundial as rs
 
-    secret = "super-secret-automation-key"
+    secret = secrets.token_hex(16)
     monkeypatch.setattr(rs, "_config", lambda: {
         "enabled": True, "url": "https://sundial.invalid",
         "gated_categories": ["Identity"], "ungated_categories": [], "min_pass_rate": 0.9,
@@ -2931,7 +2932,7 @@ def _scope(repo: pathlib.Path, base: str, releases=None, carried: str = "", buil
 
     text = WORKFLOW.read_text(encoding="utf-8")
     start = text.index("        run: |\n          if [ -n \"${{ steps.carry.outputs.run }}\" ]")
-    end = text.index("      - name: May the stealth check run?", start)
+    end = text.index("      - name: Check optional browser test availability", start)
     lines = text[start:end].splitlines()[1:]
     block = "\n".join(line[10:] if line.startswith(" " * 10) else line.strip() for line in lines)
     block = block.replace("${{ github.event_name }}", "push" if carried else "pull_request")

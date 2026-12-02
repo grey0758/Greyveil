@@ -10,10 +10,9 @@ numbers; this guide covers finding and fixing those rejects.
 2. [The Source Tree and Its Make Targets](#the-source-tree-and-its-make-targets)
 3. [General Workflow](#general-workflow)
 4. [Fixing Common Reject Types](#fixing-common-reject-types)
-5. [Per-Context Machinery](#per-context-machinery)
-6. [Porting Playwright](#porting-playwright)
-7. [Testing and Validation](#testing-and-validation)
-8. [Pitfalls](#pitfalls)
+5. [Porting Playwright](#porting-playwright)
+6. [Testing and Validation](#testing-and-validation)
+7. [Pitfalls](#pitfalls)
 
 ---
 
@@ -27,13 +26,10 @@ All patches live under `browser/patches/`, and `browser/scripts/patch.py` applie
 - **Playwright**: `playwright/0-playwright.patch` (Juggler integration) and
   `playwright/1-leak-fixes.patch`. Their names sort first, and every other
   patch is written against a tree that already has them.
-- **Feature patches**: `webrtc-ip-spoofing.patch`,
-  `anti-font-fingerprinting.patch`, etc. Per-user-context (per-Playwright-context)
-  support is built into each one.
+- **Feature patches**: browser changes maintained in this repository.
 - **`librewolf/`, `ghostery/`**: patches taken from those projects.
 
-Compile-time dependencies between patches (MaskConfig, RoverfoxStorageManager)
-are listed in [`browser/patches/patch-dependencies.md`](../browser/patches/patch-dependencies.md).
+
 
 ### Key Infrastructure Files
 
@@ -98,7 +94,7 @@ each failure one patch at a time (Step 2).
 ### Step 2: Set Up One Patch
 
 Start from a clean unpatched tree, apply what the patch builds on (at least the
-Playwright patches, plus anything from `browser/patches/patch-dependencies.md`),
+Playwright patches and any dependencies),
 checkpoint, then apply the broken patch. Use `make clean` rather than
 `make revert` here: files that other patches created survive a revert and make
 `patch` stop on "previously applied" prompts.
@@ -306,33 +302,6 @@ Workers use `WorkerPrivate::GetOriginAttributes()` instead.
 **How to Fix**:
 
 Simply apply the patch manually at the correct line number. The code hasn't changed, just the location.
-
----
-
-## Per-Context Machinery
-
-Most spoofing patches carry per-context support. When porting one, expect these
-pieces:
-
-1. **Manager classes** (e.g., FontListManager, WebRTCIPManager):
-   - Store per-context settings using RoverfoxStorageManager
-   - Gate their setter with `RoverfoxStorageManager::IsSetterOffered` and
-     `MarkSetterUsed`
-
-2. **Window.webidl functions**:
-   - JavaScript APIs exposed to Playwright
-   - Examples: `setFontList()`, `setWebRTCIPv4()`
-
-3. **nsGlobalWindowInner.cpp implementations**:
-   - Extract userContextId from window/document/docshell
-   - Call manager classes
-   - Remove the setter after use with `RoverfoxStorageManager::RemoveSetter`
-
-4. **Core logic changes**:
-   - Consult the per-context manager before the global config (MaskConfig)
-   - Pass userContextId through call chains
-
-See [`per-context-patches.md`](per-context-patches.md) for the full list.
 
 ---
 

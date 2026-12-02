@@ -1,7 +1,7 @@
 # camoufox
 
-The Node.js launcher for [Camoufox](https://camoufox.com), the anti-detect
-Firefox build.
+The Node.js launcher for Camoufox, a Firefox-based browser. This fork documents
+its maintainer’s personal work on login-session privacy.
 
 ```sh
 npm install camoufox playwright-core
