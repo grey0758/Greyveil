@@ -1,0 +1,47 @@
+name: Greyveil Linux x86_64
+
+on:
+  push:
+    branches: [personal-privacy-docs]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: greyveil-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      BUILD_TARGET: linux,x86_64
+      CARGO_BUILD_JOBS: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-host
+        with:
+          target: linux
+          arch: x86_64
+      - name: Prepare browser source
+        run: python3 -m ci.run_prepare
+      - name: Compile and package
+        run: python3 -m ci.run_build --target linux --arch x86_64
+      - name: Record package checksum and source commit
+        working-directory: browser/dist
+        run: |
+          sha256sum camoufox-*-lin.x86_64.zip > SHA256SUMS
+          printf '%s\n' "$GITHUB_SHA" > SOURCE_COMMIT
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Greyveil-Linux-x86_64-${{ github.sha }}
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            browser/dist/camoufox-*-lin.x86_64.zip
+            browser/dist/SHA256SUMS
+            browser/dist/SOURCE_COMMIT
