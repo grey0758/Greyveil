@@ -1,6 +1,6 @@
 # Greyveil · 个人安全与隐私浏览器
 
-Greyveil 是我维护的个人安全与隐私浏览器项目，基于 Camoufox 和 Firefox。我用它研究如何在登录自己的网络账号时减少向第三方暴露浏览和登录活动，以及如何把登录会话与日常浏览分开。
+Greyveil 是我维护的个人安全与隐私浏览器项目，基于 Camoufox 和 Firefox。本仓库负责浏览器源码、补丁和构建。开发目标是把个人账号的登录会话与日常浏览分开，减少第三方追踪以及浏览和登录数据的暴露。
 
 ## 我关心的隐私问题
 
@@ -50,8 +50,8 @@ flowchart TB
 ```
 
 ```bash
-git clone --depth 1 https://github.com/grey0758/camoufox.git
-cd camoufox/browser
+git clone --depth 1 https://github.com/grey0758/Greyveil.git
+cd Greyveil/browser
 make dir                        # fetch Firefox, copy additions, apply every patch
 make bootstrap                  # one time: host packages and mach bootstrap
 make build                      # ./mach build
